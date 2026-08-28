@@ -40,7 +40,7 @@ typedef struct {
 } YearHolidays;
 
 // 香港公眾假期數據 (2026年)
-static const uint16_t holidays_2026[] = {
+static const uint16_t holidays_hk_2026[] = {
     0x0101, // 1/1 元旦
     0x0211, 0x0212, 0x0213, // 2/17, 2/18, 2/19 農曆年初一至初三
     0x0403, // 4/3 耶穌受難節
@@ -58,7 +58,7 @@ static const uint16_t holidays_2026[] = {
 };
 
 // 香港公眾假期數據 (2027年)
-static const uint16_t holidays_2027[] = {
+static const uint16_t holidays_hk_2027[] = {
     0x0101, // 1/1 元旦
     0x0206, 0x0207, 0x0208, 0x0209, // 2/6 - 2/9 農曆年初一至初四(補假)
     0x031A, // 3/26 耶穌受難節
@@ -76,16 +76,53 @@ static const uint16_t holidays_2027[] = {
     0x0C1B, // 12/27 拆禮物日(補假)
 };
 
-static const YearHolidays year_holidays[] = {
-    {2026, holidays_2026, ARRAY_SIZE(holidays_2026)},
-    {2027, holidays_2027, ARRAY_SIZE(holidays_2027)},
+static const YearHolidays year_holidays_hk[] = {
+    {2026, holidays_hk_2026, ARRAY_SIZE(holidays_hk_2026)},
+    {2027, holidays_hk_2027, ARRAY_SIZE(holidays_hk_2027)},
 };
 
-static bool GetHoliday(uint16_t year, uint8_t mon, uint8_t day, bool* work) {
-    for (uint8_t y = 0; y < ARRAY_SIZE(year_holidays); y++) {
-        if (year_holidays[y].year == year) {
-            const uint16_t* h_list = year_holidays[y].holidays;
-            uint8_t count = year_holidays[y].count;
+// 内地國務院放假調休數據 (2026年)
+static const uint16_t holidays_cn_2026[] = {
+    0x0101, 0x0102, 0x0103, 0x1104, 0x120E, 0x020F, 0x0210, 0x0211, 0x0212, 0x0213, 0x0214, 0x0215, 0x0216,
+    0x0217, 0x121C, 0x0404, 0x0405, 0x0406, 0x0501, 0x0502, 0x0503, 0x0504, 0x0505, 0x1509, 0x0613, 0x0614,
+    0x0615, 0x0919, 0x091A, 0x091B, 0x1914, 0x0A01, 0x0A02, 0x0A03, 0x0A04, 0x0A05, 0x0A06, 0x0A07, 0x1A0A,
+};
+
+// 内地國務院放假調休數據 (2027年)
+static const uint16_t holidays_cn_2027[] = {
+    0x0101, 0x0102, 0x0103, 0x111F, 0x0206, 0x0207, 0x0208, 0x0209, 0x020A, 0x020B, 0x020C, 0x020D, 0x1214,
+    0x0403, 0x0404, 0x0405, 0x1419, 0x0501, 0x0502, 0x0503, 0x0504, 0x0505, 0x1508, 0x0609, 0x060A, 0x060B,
+    0x160D, 0x090F, 0x0910, 0x0911, 0x1913, 0x191A, 0x0A01, 0x0A02, 0x0A03, 0x0A04, 0x0A05, 0x0A06, 0x0A07,
+    0x1A09,
+};
+
+static const YearHolidays year_holidays_cn[] = {
+    {2026, holidays_cn_2026, ARRAY_SIZE(holidays_cn_2026)},
+    {2027, holidays_cn_2027, ARRAY_SIZE(holidays_cn_2027)},
+};
+
+static bool GetHolidayHK(uint16_t year, uint8_t mon, uint8_t day, bool* work) {
+    for (uint8_t y = 0; y < ARRAY_SIZE(year_holidays_hk); y++) {
+        if (year_holidays_hk[y].year == year) {
+            const uint16_t* h_list = year_holidays_hk[y].holidays;
+            uint8_t count = year_holidays_hk[y].count;
+            for (uint8_t i = 0; i < count; i++) {
+                if (((h_list[i] >> 8) & 0xF) == mon && (h_list[i] & 0xFF) == day) {
+                    *work = ((h_list[i] >> 12) & 0xF) > 0;
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+    return false;
+}
+
+static bool GetHolidayCN(uint16_t year, uint8_t mon, uint8_t day, bool* work) {
+    for (uint8_t y = 0; y < ARRAY_SIZE(year_holidays_cn); y++) {
+        if (year_holidays_cn[y].year == year) {
+            const uint16_t* h_list = year_holidays_cn[y].holidays;
+            uint8_t count = year_holidays_cn[y].count;
             for (uint8_t i = 0; i < count; i++) {
                 if (((h_list[i] >> 8) & 0xF) == mon && (h_list[i] & 0xFF) == day) {
                     *work = ((h_list[i] >> 12) & 0xF) > 0;
@@ -329,19 +366,37 @@ static void DrawMonthDays(Adafruit_GFX* gfx, int16_t x, int16_t y, tm_t* tm, str
                       gfx->ty + GFX_getFontHeight(gfx) + (large ? 5 : 3));
         GFX_printf(gfx, "%s", buf);
 
-        bool work = false;
-        if (GetHoliday(year, month, day, &work)) {
+        // 右上角：香港公眾假期
+        bool work_hk = false;
+        if (GetHolidayHK(year, month, day, &work_hk)) {
             if (day == tm->tm_mday) {
                 uint16_t rx = bx + (large ? 36 : 27);
                 uint16_t ry = by - 2;
-                uint8_t cr = large ? 10 : 8;
-                GFX_fillCircle(gfx, rx, ry, cr, GFX_WHITE);
-                GFX_drawCircle(gfx, rx, ry, cr, GFX_RED);
+                uint8_t cr_h = large ? 10 : 8;
+                GFX_fillCircle(gfx, rx, ry, cr_h, GFX_WHITE);
+                GFX_drawCircle(gfx, rx, ry, cr_h, GFX_RED);
             }
             GFX_setFont(gfx, u8g2_font_wqy9_t_lunar);
-            GFX_setTextColor(gfx, work ? GFX_BLACK : GFX_RED, GFX_WHITE);
+            GFX_setTextColor(gfx, work_hk ? GFX_BLACK : GFX_RED, GFX_WHITE);
             GFX_setCursor(gfx, bx + (large ? 31 : 22), by + 3);
-            GFX_printf(gfx, "%s", work ? "班" : "休");
+            GFX_printf(gfx, "%s", work_hk ? "班" : "休");
+        }
+
+        // 左上角對稱位置：內地假期 (黑色)
+        bool work_cn = false;
+        if (GetHolidayCN(year, month, day, &work_cn)) {
+            int16_t rx_left = bx - (large ? 6 : 5);
+            int16_t tx_left = bx - (large ? 11 : 10);
+            if (day == tm->tm_mday) {
+                uint16_t ry = by - 2;
+                uint8_t cr_h = large ? 10 : 8;
+                GFX_fillCircle(gfx, rx_left, ry, cr_h, GFX_WHITE);
+                GFX_drawCircle(gfx, rx_left, ry, cr_h, GFX_BLACK);
+            }
+            GFX_setFont(gfx, u8g2_font_wqy9_t_lunar);
+            GFX_setTextColor(gfx, GFX_BLACK, GFX_WHITE);
+            GFX_setCursor(gfx, tx_left, by + 3);
+            GFX_printf(gfx, "%s", work_cn ? "班" : "休");
         }
     }
 }
