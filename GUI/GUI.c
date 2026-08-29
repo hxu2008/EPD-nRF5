@@ -18,33 +18,118 @@
 typedef struct {
     uint8_t month;
     uint8_t day;
-    char name[10];  // 3x3+1
+    char name[19];  // UTF-8 max 6 characters
 } Festival;
 
 static const Festival festivals[] = {
-    {1, 1, "元旦节"},  {2, 14, "情人节"}, {3, 8, "妇女节"},  {3, 12, "植树节"},  {4, 1, "愚人节"},
-    {5, 1, "劳动节"},  {5, 4, "青年节"},  {6, 1, "儿童节"},  {7, 1, "建党节"},   {8, 1, "建军节"},
-    {9, 10, "教师节"}, {10, 1, "国庆节"}, {11, 1, "万圣节"}, {12, 24, "平安夜"}, {12, 25, "圣诞节"},
+    {1, 1, "元旦"},     {2, 14, "情人節"}, {3, 8, "婦女節"},  {3, 12, "植樹節"},  {4, 1, "愚人節"},
+    {4, 3, "受難節"},   {4, 4, "復活節"},  {4, 6, "復活節"},  {5, 1, "勞動節"},  {5, 25, "佛誕"},
+    {7, 1, "特區成立"}, {10, 1, "國慶日"}, {10, 19, "重陽節"}, {10, 31, "萬聖節"}, {12, 24, "平安夜"},
+    {12, 25, "聖誕節"}, {12, 26, "拆禮物日"},
 };
 
 static const Festival festivals_lunar[] = {
-    {1, 1, "春节"},    {1, 15, "元宵节"}, {2, 2, "龙抬头"},  {5, 5, "端午节"},  {7, 7, "七夕节"}, {7, 15, "中元节"},
-    {8, 15, "中秋节"}, {9, 9, "重阳节"},  {10, 1, "寒衣节"}, {12, 8, "腊八节"}, {12, 30, "除夕"},
+    {1, 1, "農曆新年"}, {1, 15, "元宵節"}, {2, 2, "龍抬頭"},  {5, 5, "端午節"},  {7, 7, "七夕節"}, {7, 15, "中元節"},
+    {8, 15, "中秋節"}, {9, 9, "重陽節"},  {12, 8, "臘八節"}, {12, 30, "除夕"},
 };
 
-// 放假和调休数据，每年更新
-#define HOLIDAY_YEAR 2026
-static const uint16_t holidays[] = {
+typedef struct {
+    uint16_t year;
+    const uint16_t* holidays;
+    uint8_t count;
+} YearHolidays;
+
+// 香港公眾假期數據 (2026年)
+static const uint16_t holidays_hk_2026[] = {
+    0x0101, // 1/1 元旦
+    0x0211, 0x0212, 0x0213, // 2/17, 2/18, 2/19 農曆年初一至初三
+    0x0403, // 4/3 耶穌受難節
+    0x0404, // 4/4 耶穌受難節翌日 / 清明節
+    0x0406, // 4/6 復活節星期一
+    0x0501, // 5/1 勞動節
+    0x0519, // 5/25 佛誕翌日
+    0x0613, // 6/19 端午節
+    0x0701, // 7/1 特區成立紀念日
+    0x091A, // 9/26 中秋節翌日
+    0x0A01, // 10/1 國慶日
+    0x0A13, // 10/19 重陽節翌日
+    0x0C19, // 12/25 聖誕節
+    0x0C1A, // 12/26 拆禮物日
+};
+
+// 香港公眾假期數據 (2027年)
+static const uint16_t holidays_hk_2027[] = {
+    0x0101, // 1/1 元旦
+    0x0206, 0x0207, 0x0208, 0x0209, // 2/6 - 2/9 農曆年初一至初四(補假)
+    0x031A, // 3/26 耶穌受難節
+    0x031B, // 3/27 耶穌受難節翌日
+    0x031D, // 3/29 復活節星期一
+    0x0405, // 4/5 清明節
+    0x0501, // 5/1 勞動節
+    0x050D, // 5/13 佛誕
+    0x0609, // 6/9 端午節
+    0x0701, // 7/1 特區成立紀念日
+    0x0910, // 9/16 中秋節翌日
+    0x0A01, // 10/1 國慶日
+    0x0A08, // 10/8 重陽節
+    0x0C19, // 12/25 聖誕節
+    0x0C1B, // 12/27 拆禮物日(補假)
+};
+
+static const YearHolidays year_holidays_hk[] = {
+    {2026, holidays_hk_2026, ARRAY_SIZE(holidays_hk_2026)},
+    {2027, holidays_hk_2027, ARRAY_SIZE(holidays_hk_2027)},
+};
+
+// 内地國務院放假調休數據 (2026年)
+static const uint16_t holidays_cn_2026[] = {
     0x0101, 0x0102, 0x0103, 0x1104, 0x120E, 0x020F, 0x0210, 0x0211, 0x0212, 0x0213, 0x0214, 0x0215, 0x0216,
     0x0217, 0x121C, 0x0404, 0x0405, 0x0406, 0x0501, 0x0502, 0x0503, 0x0504, 0x0505, 0x1509, 0x0613, 0x0614,
     0x0615, 0x0919, 0x091A, 0x091B, 0x1914, 0x0A01, 0x0A02, 0x0A03, 0x0A04, 0x0A05, 0x0A06, 0x0A07, 0x1A0A,
 };
 
-static bool GetHoliday(uint8_t mon, uint8_t day, bool* work) {
-    for (uint8_t i = 0; i < ARRAY_SIZE(holidays); i++) {
-        if (((holidays[i] >> 8) & 0xF) == mon && (holidays[i] & 0xFF) == day) {
-            *work = ((holidays[i] >> 12) & 0xF) > 0;
-            return true;
+// 内地國務院放假調休數據 (2027年)
+static const uint16_t holidays_cn_2027[] = {
+    0x0101, 0x0102, 0x0103, 0x111F, 0x0206, 0x0207, 0x0208, 0x0209, 0x020A, 0x020B, 0x020C, 0x020D, 0x1214,
+    0x0403, 0x0404, 0x0405, 0x1419, 0x0501, 0x0502, 0x0503, 0x0504, 0x0505, 0x1508, 0x0609, 0x060A, 0x060B,
+    0x160D, 0x090F, 0x0910, 0x0911, 0x1913, 0x191A, 0x0A01, 0x0A02, 0x0A03, 0x0A04, 0x0A05, 0x0A06, 0x0A07,
+    0x1A09,
+};
+
+static const YearHolidays year_holidays_cn[] = {
+    {2026, holidays_cn_2026, ARRAY_SIZE(holidays_cn_2026)},
+    {2027, holidays_cn_2027, ARRAY_SIZE(holidays_cn_2027)},
+};
+
+static bool GetHolidayHK(uint16_t year, uint8_t mon, uint8_t day, bool* work) {
+    for (uint8_t y = 0; y < ARRAY_SIZE(year_holidays_hk); y++) {
+        if (year_holidays_hk[y].year == year) {
+            const uint16_t* h_list = year_holidays_hk[y].holidays;
+            uint8_t count = year_holidays_hk[y].count;
+            for (uint8_t i = 0; i < count; i++) {
+                if (((h_list[i] >> 8) & 0xF) == mon && (h_list[i] & 0xFF) == day) {
+                    *work = ((h_list[i] >> 12) & 0xF) > 0;
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+    return false;
+}
+
+static bool GetHolidayCN(uint16_t year, uint8_t mon, uint8_t day, bool* work) {
+    for (uint8_t y = 0; y < ARRAY_SIZE(year_holidays_cn); y++) {
+        if (year_holidays_cn[y].year == year) {
+            const uint16_t* h_list = year_holidays_cn[y].holidays;
+            uint8_t count = year_holidays_cn[y].count;
+            for (uint8_t i = 0; i < count; i++) {
+                if (((h_list[i] >> 8) & 0xF) == mon && (h_list[i] & 0xFF) == day) {
+                    *work = ((h_list[i] >> 12) & 0xF) > 0;
+                    return true;
+                }
+            }
+            return false;
         }
     }
     return false;
@@ -52,7 +137,7 @@ static bool GetHoliday(uint8_t mon, uint8_t day, bool* work) {
 
 static bool GetFestival(uint16_t year, uint8_t mon, uint8_t day, uint8_t week, struct Lunar_Date* Lunar,
                         char* festival) {
-    // 农历节日
+    // 廣東/香港農曆節日
     for (uint8_t i = 0; i < ARRAY_SIZE(festivals_lunar); i++) {
         if (Lunar->Month == festivals_lunar[i].month && Lunar->Date == festivals_lunar[i].day) {
             strcpy(festival, festivals_lunar[i].name);
@@ -60,7 +145,7 @@ static bool GetFestival(uint16_t year, uint8_t mon, uint8_t day, uint8_t week, s
         }
     }
 
-    // 除夕：春节前一天（12/29 或 12/30），12/30 已在上面判断
+    // 除夕：農曆新年（春節）前一天（12/29 或 12/30）
     if (Lunar->Month == 12 && Lunar->Date == 29) {
         struct Lunar_Date nextLunar;
         struct devtm tm = {year, mon, day, 0, 0, 0, week};
@@ -71,23 +156,23 @@ static bool GetFestival(uint16_t year, uint8_t mon, uint8_t day, uint8_t week, s
             return true;
         }
     }
-    // 母亲节: 五月第二个星期日
+    // 母親節: 五月第二個星期日
     if (mon == 5 && week == 0 && day >= 8 && day <= 14) {
-        strcpy(festival, "母亲节");
+        strcpy(festival, "母親節");
         return true;
     }
-    // 父亲节: 六月第三个星期日
+    // 父親節: 六月第三個星期日
     if (mon == 6 && week == 0 && day >= 15 && day <= 21) {
-        strcpy(festival, "父亲节");
+        strcpy(festival, "父親節");
         return true;
     }
-    // 感恩节：十一月第四个星期四
+    // 感恩節：十一月第四個星期四
     if (mon == 11 && week == 4 && day >= 22 && day <= 28) {
-        strcpy(festival, "感恩节");
+        strcpy(festival, "感恩節");
         return true;
     }
 
-    // 公历节日
+    // 公曆節日
     for (uint8_t i = 0; i < ARRAY_SIZE(festivals); i++) {
         if (mon == festivals[i].month && day == festivals[i].day) {
             strcpy(festival, festivals[i].name);
@@ -95,14 +180,14 @@ static bool GetFestival(uint16_t year, uint8_t mon, uint8_t day, uint8_t week, s
         }
     }
 
-    // 二十四节气
+    // 二十四節氣
     uint8_t JQdate;
     if (GetJieQi(year, mon, day, &JQdate) && JQdate == day) {
         uint8_t JQ = (mon - 1) * 2;
         if (day >= 15) JQ++;
         strcpy(festival, JieQiStr[JQ]);
         if (JQ == 6)  // 清明
-            strcat(festival, "节");
+            strcat(festival, "節");
 
         return true;
     }
@@ -188,7 +273,7 @@ static void DrawDateHeader(Adafruit_GFX* gfx, int16_t x, int16_t y, tm_t* tm, st
     GFX_printf(gfx, "%s%s%s", Lunar_MonthLeapString[Lunar->IsLeap], Lunar_MonthString[Lunar->Month],
                Lunar_DateString[Lunar->Date]);
     GFX_setTextColor(gfx, GFX_RED, GFX_WHITE);
-    GFX_printf(gfx, " [%d周]", GetWeekOfYear(tm->tm_year, tm->tm_mon, tm->tm_mday, tm->tm_wday));
+    GFX_printf(gfx, " [%d週]", GetWeekOfYear(tm->tm_year, tm->tm_mon, tm->tm_mday, tm->tm_wday));
 
     GFX_setCursor(gfx, tx, ty - 14);
     GFX_setTextColor(gfx, GFX_BLACK, GFX_WHITE);
@@ -281,19 +366,37 @@ static void DrawMonthDays(Adafruit_GFX* gfx, int16_t x, int16_t y, tm_t* tm, str
                       gfx->ty + GFX_getFontHeight(gfx) + (large ? 5 : 3));
         GFX_printf(gfx, "%s", buf);
 
-        bool work = false;
-        if (year == HOLIDAY_YEAR && GetHoliday(month, day, &work)) {
+        // 右上角：香港公眾假期
+        bool work_hk = false;
+        if (GetHolidayHK(year, month, day, &work_hk)) {
             if (day == tm->tm_mday) {
                 uint16_t rx = bx + (large ? 36 : 27);
                 uint16_t ry = by - 2;
-                uint8_t cr = large ? 10 : 8;
-                GFX_fillCircle(gfx, rx, ry, cr, GFX_WHITE);
-                GFX_drawCircle(gfx, rx, ry, cr, GFX_RED);
+                uint8_t cr_h = large ? 10 : 8;
+                GFX_fillCircle(gfx, rx, ry, cr_h, GFX_WHITE);
+                GFX_drawCircle(gfx, rx, ry, cr_h, GFX_RED);
             }
             GFX_setFont(gfx, u8g2_font_wqy9_t_lunar);
-            GFX_setTextColor(gfx, work ? GFX_BLACK : GFX_RED, GFX_WHITE);
+            GFX_setTextColor(gfx, work_hk ? GFX_BLACK : GFX_RED, GFX_WHITE);
             GFX_setCursor(gfx, bx + (large ? 31 : 22), by + 3);
-            GFX_printf(gfx, "%s", work ? "班" : "休");
+            GFX_printf(gfx, "%s", work_hk ? "班" : "休");
+        }
+
+        // 左上角對稱位置：內地假期 (黑色)
+        bool work_cn = false;
+        if (GetHolidayCN(year, month, day, &work_cn)) {
+            int16_t rx_left = bx - (large ? 6 : 5);
+            int16_t tx_left = bx - (large ? 11 : 10);
+            if (day == tm->tm_mday) {
+                uint16_t ry = by - 2;
+                uint8_t cr_h = large ? 10 : 8;
+                GFX_fillCircle(gfx, rx_left, ry, cr_h, GFX_WHITE);
+                GFX_drawCircle(gfx, rx_left, ry, cr_h, GFX_BLACK);
+            }
+            GFX_setFont(gfx, u8g2_font_wqy9_t_lunar);
+            GFX_setTextColor(gfx, GFX_BLACK, GFX_WHITE);
+            GFX_setCursor(gfx, tx_left, by + 3);
+            GFX_printf(gfx, "%s", work_cn ? "班" : "休");
         }
     }
 }
